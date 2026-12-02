@@ -64,15 +64,38 @@ jobs:
             cp www/icon-1024.png assets/icon-only.png
           elif [ -f www/icon.svg ]; then
             npm install --no-save sharp
-            node -e "require('sharp')('www/icon.svg',{density:384}).resize(1024,1024).png().toFile('assets/icon-only.png').then(()=>console.log('icon rendered from svg'))"
+            node -e "require('sharp')('www/icon.svg',{density:384}).resize(1024,1024).png().toFile('assets/icon-only.png')"
           else
             echo "ERROR: no icon source (icon-1024.png or icon.svg) in www/"; exit 1
           fi
-          ls -la assets
-          npm install --no-save @capacitor/assets@3
-          npx capacitor-assets generate --android --iconBackgroundColor '#0f1117' --iconBackgroundColorDark '#0f1117'
-          echo "--- generated launcher icons:"
-          find android/app/src/main/res -name 'ic_launcher*' | head -20
+          npm install --no-save sharp
+          RES=android/app/src/main/res
+          test -d "$RES" || { echo "ERROR: $RES not found"; exit 1; }
+          ICON_SRC=assets/icon-only.png RES="$RES" node - <<'JS'
+          const sharp = require('sharp'), fs = require('fs'), path = require('path');
+          const src = process.env.ICON_SRC, res = process.env.RES;
+          const dens = { mdpi: [48, 108], hdpi: [72, 162], xhdpi: [96, 216], xxhdpi: [144, 324], xxxhdpi: [192, 432] };
+          (async () => {
+            for (const [d, [legacy, fg]] of Object.entries(dens)) {
+              const dir = path.join(res, 'mipmap-' + d);
+              fs.mkdirSync(dir, { recursive: true });
+              await sharp(src).resize(legacy, legacy).png().toFile(path.join(dir, 'ic_launcher.png'));
+              await sharp(src).resize(legacy, legacy).png().toFile(path.join(dir, 'ic_launcher_round.png'));
+              const inner = Math.round(fg * 0.62);
+              const buf = await sharp(src).resize(inner, inner).png().toBuffer();
+              await sharp({ create: { width: fg, height: fg, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+                .composite([{ input: buf, gravity: 'center' }]).png().toFile(path.join(dir, 'ic_launcher_foreground.png'));
+            }
+            fs.mkdirSync(path.join(res, 'values'), { recursive: true });
+            fs.writeFileSync(path.join(res, 'values', 'ic_launcher_background.xml'),
+              '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0F1117</color>\n</resources>\n');
+            console.log('launcher icons written');
+          })().catch(e => { console.error(e); process.exit(1); });
+          JS
+          echo "--- launcher files:"
+          find "$RES" -name 'ic_launcher*' | sort
+          echo "--- adaptive xml:"
+          cat "$RES"/mipmap-anydpi-v26/ic_launcher.xml 2>/dev/null || true
           rm -f www/icon-1024.png
           npx cap sync android
 
@@ -81,6 +104,10 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+
+      - name: Verify icon inside APK
+        run: |
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -i "ic_launcher" || echo "WARNING: no launcher icons in APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
