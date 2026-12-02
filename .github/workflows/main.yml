@@ -118,11 +118,11 @@ jobs:
           printf 'org.gradle.parallel=false\norg.gradle.workers.max=2\norg.gradle.internal.http.connectionTimeout=60000\norg.gradle.internal.http.socketTimeout=60000\norg.gradle.internal.repository.max.retries=8\norg.gradle.internal.repository.initial.backoff=1500\n' >> ~/.gradle/gradle.properties
           for attempt in 1 2 3 4 5; do
             echo "=== Build attempt $attempt ==="
-            if ./gradlew assembleDebug --no-daemon --refresh-dependencies=false; then
+            if ./gradlew assembleDebug --no-daemon; then
               echo "BUILD OK"; exit 0
             fi
             echo "Build failed, waiting before retry (downloads already done stay cached)..."
-            sleep $((attempt * 45))
+            sleep $((attempt * 20))
           done
           echo "Build failed after 5 attempts"; exit 1
 
