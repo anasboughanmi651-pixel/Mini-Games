@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      APP_NAME: "Mini-Game Hub"
+      APP_NAME: "Mini Games"
       APP_ID: "com.xgoat.minigamehub"
 
     steps:
@@ -29,13 +29,22 @@ jobs:
 
       - name: Prepare web files (www)
         run: |
+          # unzip any zip found in the repo (into a separate folder)
+          mkdir -p _unzipped
+          find . -path ./node_modules -prune -o -iname '*.zip' -type f -print | while read -r z; do
+            d="_unzipped/$(basename "$z" .zip)"
+            mkdir -p "$d" && unzip -q -o "$z" -d "$d"
+          done
+          # find the shallowest folder that contains index.html
+          INDEX=$(find . -name index.html \
+            -not -path './node_modules/*' -not -path './www/*' -not -path './android/*' \
+            -printf '%d %h\n' | sort -n | head -1 | cut -d' ' -f2-)
+          if [ -z "$INDEX" ]; then echo "ERROR: no index.html found"; find . -maxdepth 3 | head -50; exit 1; fi
+          echo "Web root: $INDEX"
           mkdir -p www
-          rsync -a \
-            --exclude '.git' --exclude '.github' --exclude 'www' \
-            --exclude 'node_modules' --exclude 'android' \
-            --exclude 'package*.json' --exclude 'capacitor.config.json' \
-            --exclude 'README.md' \
-            ./ www/
+          cp -a "$INDEX"/. www/
+          rm -rf www/.git www/.github www/README.md
+          ls www | head -20
 
       - name: Install Capacitor
         run: |
