@@ -35,10 +35,11 @@ jobs:
             d="_unzipped/$(basename "$z" .zip)"
             mkdir -p "$d" && unzip -q -o "$z" -d "$d"
           done
-          # find the shallowest folder that contains index.html
+          # pick the folder with index.html that has the most .html files (the newest/biggest copy)
           INDEX=$(find . -name index.html \
-            -not -path './node_modules/*' -not -path './www/*' -not -path './android/*' \
-            -printf '%d %h\n' | sort -n | head -1 | cut -d' ' -f2-)
+            -not -path './node_modules/*' -not -path './www/*' -not -path './android/*' -printf '%h\n' \
+            | while read -r d; do echo "$(ls "$d"/*.html 2>/dev/null | wc -l) $d"; done \
+            | sort -rn | head -1 | cut -d' ' -f2-)
           if [ -z "$INDEX" ]; then echo "ERROR: no index.html found"; find . -maxdepth 3 | head -50; exit 1; fi
           echo "Web root: $INDEX"
           mkdir -p www
@@ -58,13 +59,20 @@ jobs:
 
       - name: Generate app icon
         run: |
-          # use icon-1024.png (from the web files) as the Android launcher icon
+          mkdir -p assets
           if [ -f www/icon-1024.png ]; then
-            mkdir -p assets
             cp www/icon-1024.png assets/icon-only.png
-            npm install --no-save @capacitor/assets@3
-            npx capacitor-assets generate --android --iconBackgroundColor '#0f1117' --iconBackgroundColorDark '#0f1117'
+          elif [ -f www/icon.svg ]; then
+            npm install --no-save sharp
+            node -e "require('sharp')('www/icon.svg',{density:384}).resize(1024,1024).png().toFile('assets/icon-only.png').then(()=>console.log('icon rendered from svg'))"
+          else
+            echo "ERROR: no icon source (icon-1024.png or icon.svg) in www/"; exit 1
           fi
+          ls -la assets
+          npm install --no-save @capacitor/assets@3
+          npx capacitor-assets generate --android --iconBackgroundColor '#0f1117' --iconBackgroundColorDark '#0f1117'
+          echo "--- generated launcher icons:"
+          find android/app/src/main/res -name 'ic_launcher*' | head -20
           rm -f www/icon-1024.png
           npx cap sync android
 
