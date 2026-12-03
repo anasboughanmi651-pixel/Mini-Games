@@ -56,6 +56,8 @@ jobs:
         run: |
           npx cap init "$APP_NAME" "$APP_ID" --web-dir www
           npx cap add android
+          # dark background so there is no white flash before the intro
+          node -e "const f='capacitor.config.json',c=JSON.parse(require('fs').readFileSync(f));c.backgroundColor='#141b2b';c.android=Object.assign(c.android||{},{backgroundColor:'#141b2b'});require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
 
       - name: Generate app icon
         run: |
