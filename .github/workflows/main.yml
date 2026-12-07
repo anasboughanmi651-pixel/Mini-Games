@@ -29,19 +29,15 @@ jobs:
 
       - name: Prepare web files (www)
         run: |
-          # unzip any zip found in the repo (into a separate folder)
-          mkdir -p _unzipped
-          find . -path ./node_modules -prune -o -iname '*.zip' -type f -print | while read -r z; do
-            d="_unzipped/$(basename "$z" .zip)"
-            mkdir -p "$d" && unzip -q -o "$z" -d "$d"
-          done
-          # pick the folder with index.html that has the most .html files (the newest/biggest copy)
-          INDEX=$(find . -name index.html \
-            -not -path './node_modules/*' -not -path './www/*' -not -path './android/*' -printf '%h\n' \
-            | while read -r d; do echo "$(ls "$d"/*.html 2>/dev/null | wc -l) $d"; done \
-            | sort -rn | head -1 | cut -d' ' -f2-)
-          if [ -z "$INDEX" ]; then echo "ERROR: no index.html found"; find . -maxdepth 3 | head -50; exit 1; fi
-          echo "Web root: $INDEX"
+          # exactly one zip in the repo, so an old copy can never be built by mistake
+          mapfile -t ZIPS < <(find . -iname '*.zip' -type f -not -path './node_modules/*')
+          if [ "${#ZIPS[@]}" -ne 1 ]; then
+            echo "ERROR: keep exactly ONE zip in the repo, found ${#ZIPS[@]}:"; printf '%s\n' "${ZIPS[@]}"; exit 1
+          fi
+          mkdir -p _unzipped && unzip -q -o "${ZIPS[0]}" -d _unzipped
+          INDEX=$(find _unzipped -name index.html -printf '%d %h\n' | sort -n | head -1 | cut -d' ' -f2-)
+          if [ -z "$INDEX" ]; then echo "ERROR: no index.html in the zip"; exit 1; fi
+          echo "Web root: $INDEX (from ${ZIPS[0]})"
           mkdir -p www
           cp -a "$INDEX"/. www/
           rm -rf www/.git www/.github www/README.md
