@@ -97,6 +97,28 @@ jobs:
           rm -f www/icon-1024.png
           npx cap sync android
 
+      - name: Replace Capacitor launch screen
+        run: |
+          cat > splash.js <<'JS'
+          const sharp = require('sharp'), fs = require('fs');
+          (async () => {
+            const res = 'android/app/src/main/res'; let count = 0;
+            for (const d of fs.readdirSync(res)) {
+              const f = res + '/' + d + '/splash.png';
+              if (!fs.existsSync(f)) continue;
+              const m = await sharp(f).metadata();
+              const n = Math.round(Math.min(m.width, m.height) * 0.4);
+              const logo = await sharp('assets/icon-only.png').resize(n, n).png().toBuffer();
+              await sharp({ create: { width: m.width, height: m.height, channels: 4, background: '#1b1246' } })
+                .composite([{ input: logo }]).png().toFile(f);
+              count++;
+            }
+            console.log('launch screens replaced: ' + count);
+            if (!count) process.exit(1);
+          })().catch(e => { console.error(e); process.exit(1); });
+          JS
+          node splash.js
+
       - name: Restore Gradle cache
         uses: actions/cache/restore@v4
         with:
